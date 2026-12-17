@@ -19,6 +19,13 @@ const { htmlToPdf } = require('./pdf');
 const args = process.argv.slice(2);
 const flag = name => { const i = args.indexOf(name); if (i < 0) return null; const v = args[i + 1]; args.splice(i, v && !v.startsWith('--') ? 2 : 1); return v && !v.startsWith('--') ? v : true; };
 const fail = msg => { console.error(msg); process.exit(1); };
+const writeTemp = (dir, html) => {
+  const name = '.reportkit-' + process.pid + '.html';
+  for (const d of [dir, os.tmpdir()]) {
+    try { const f = path.join(d, name); fs.writeFileSync(f, html, 'utf8'); return f; } catch (e) { /* try the next folder */ }
+  }
+  fail('Could not write a temporary file for printing.');
+};
 
 const exportTpl = flag('--export-template');
 const tplPath = flag('--template');
@@ -85,8 +92,9 @@ warnings.forEach(w => console.warn('warning: ' + w));
 
 const out = path.resolve(output || input.replace(/\.(md|markdown|txt)$/i, '') + '.html');
 if (/\.pdf$/i.test(out)) {
-  const tmp = path.join(os.tmpdir(), 'reportkit-' + process.pid + '.html');
-  fs.writeFileSync(tmp, html, 'utf8');
+  // Print from a temp file beside the input so relative image paths (images/x.png) resolve
+  // the same way they do in the HTML output; fall back to the system temp folder if read-only.
+  const tmp = writeTemp(path.dirname(path.resolve(input)), html);
   try { console.log('Wrote ' + htmlToPdf(tmp, out)); } catch (e) { fail(e.message); } finally { fs.unlinkSync(tmp); }
 } else {
   fs.writeFileSync(out, html, 'utf8');

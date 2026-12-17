@@ -157,6 +157,7 @@ Everything in plain markdown works. A number becomes a metric only when you mark
 | `::: mermaid` ... `:::` | The same diagram written the Azure DevOps wiki way, so wiki pages render as-is |
 | `[[_TOC_]]` | Contents list of the section headings (the Azure DevOps wiki tag) |
 | `![Caption](asset:name)` | An image stored in the active template |
+| `![Caption](images/shot.png)` | An image file; relative paths resolve from the folder of the `.md` file, in HTML and PDF output alike |
 | `<!-- pagebreak -->` | New printed page |
 
 A block closes on a line with exactly as many colons as opened it, so nest by giving the outer block more colons.
