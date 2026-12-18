@@ -73,6 +73,100 @@ test('without cover: full the header band stays', () => {
   assert(h.includes('<header class="band">') && !h.includes('<section class="cover">'));
 });
 
+// ---- PowerPoint ----
+const pptx = require('../src/pptx');
+// the parts of a stored zip, checking each CRC on the way
+const unzip = bytes => {
+  const zlib = require('zlib'), buf = Buffer.from(bytes), files = {};
+  for (let o = 0; buf.readUInt32LE(o) === 0x04034b50;) {
+    const size = buf.readUInt32LE(o + 18), nameLen = buf.readUInt16LE(o + 26), name = buf.toString('utf8', o + 30, o + 30 + nameLen);
+    const data = buf.subarray(o + 30 + nameLen, o + 30 + nameLen + size);
+    if (zlib.crc32) assert.strictEqual(zlib.crc32(data), buf.readUInt32LE(o + 14), 'crc of ' + name);
+    files[name] = data.toString('utf8');
+    o += 30 + nameLen + size;
+  }
+  return files;
+};
+const wellFormed = (xml, name) => {
+  const open = [];
+  for (const m of xml.replace(/<\?[^>]*\?>/g, '').matchAll(/<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"<]*")*)\s*(\/?)>|<|&(?!amp;|lt;|gt;|quot;)/g)) {
+    assert(m[2], name + ': stray markup near ' + m.index);
+    if (m[1]) assert.strictEqual(open.pop(), m[2], name + ': mismatched tag');
+    else if (!m[4]) open.push(m[2]);
+  }
+  assert.strictEqual(open.length, 0, name + ': unclosed tag');
+};
+const texts = xml => [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(m => m[1]);
+const cardsOf = xml => (xml.match(/name="Card \d+"/g) || []).length;
+const DECK = '---\ntitle: Deck & <Co>\nfooter: Foot\n---\n:::panel Slide 1: First\n**Alpha**  \nabout alpha\n\n**Beta**\n:::\n\n## Second\n| A | B |\n|---|---|\n| [[Done]] | [70%] |\n';
+
+test('pptx defaults to sections when a panel is only part of one', () => {
+  const md = '## One\n:::panel Aside\ntext\n:::\n## Two\ntext';
+  assert.deepStrictEqual(pptx.buildPptx(md, { titleSlide: false }).slides, ['One', 'Two']);
+  assert.deepStrictEqual(pptx.buildPptx(md, { pick: 'panels', titleSlide: false }).slides, ['Aside']);
+});
+test('pptx lists panels and sections and picks summary panels by default', () => {
+  assert.deepStrictEqual(pptx.listItems(DECK).map(i => i.kind + ':' + i.title), ['panel:First', 'section:Second']);
+  assert.deepStrictEqual(pptx.buildPptx(DECK).slides, ['Deck & <Co>', 'First']);
+  assert.deepStrictEqual(pptx.select(pptx.listItems(DECK), '').map(i => i.title), ['First']); // what the Studio ticks
+  assert.deepStrictEqual(pptx.buildPptx(DECK, { pick: 'sections', titleSlide: false }).slides, ['Second']);
+  assert.deepStrictEqual(pptx.buildPptx(DECK, { pick: '2,first', titleSlide: false }).slides, ['Second', 'First']);
+  assert.deepStrictEqual(pptx.buildPptx(DECK, { pick: [1], titleSlide: false }).slides, ['First']);
+  assert.throws(() => pptx.buildPptx(DECK, { pick: '9' }), /No slide item/);
+  assert.throws(() => pptx.buildPptx(DECK, { pick: [] }), /Nothing/);
+});
+test('pptx parts are well formed, declared and linked', () => {
+  const files = unzip(pptx.buildPptx(DECK, { pick: 'all' }).bytes);
+  const types = files['[Content_Types].xml'];
+  for (const [name, xml] of Object.entries(files)) {
+    if (/\.(xml|rels)$/.test(name)) wellFormed(xml, name);
+    if (/^ppt\/(slides|slideLayouts|slideMasters|theme)\/[^/]+\.xml$/.test(name)) assert(types.includes('PartName="/' + name + '"'), name + ' has no content type');
+    if (!/\.rels$/.test(name)) continue;
+    const base = name.replace(/_rels\/[^/]+$/, '');
+    for (const m of xml.matchAll(/Target="([^"]+)"/g)) assert(files[require('path').posix.join(base, m[1])] !== undefined, name + ' points at missing ' + m[1]);
+  }
+  assert(files['ppt/media/logo.svg'].includes('<svg') && !files['ppt/media/logo.svg'].includes('currentColor'));
+});
+test('pptx turns bold lead lines into cards, six to a slide', () => {
+  const md = '## Many\n' + Array.from({ length: 8 }, (_, i) => '**Card ' + (i + 1) + '**\ntext').join('\n\n');
+  const deck = pptx.buildPptx(md, { titleSlide: false }), files = unzip(deck.bytes);
+  assert.deepStrictEqual(deck.slides, ['Many', 'Many (cont.)']);
+  assert.strictEqual(cardsOf(files['ppt/slides/slide1.xml']), 6);
+  assert.strictEqual(cardsOf(files['ppt/slides/slide2.xml']), 2);
+});
+test('pptx keeps tables native and marks as plain text', () => {
+  const xml = unzip(pptx.buildPptx(DECK, { pick: 'sections', titleSlide: false }).bytes)['ppt/slides/slide1.xml'];
+  assert(xml.includes('<a:tbl>'));
+  assert(texts(xml).includes('Done') && texts(xml).includes('70%'));
+});
+test('pptx splits a long table and repeats its header', () => {
+  const md = '## Long\n| Name | Note |\n|---|---|\n' + Array.from({ length: 40 }, (_, i) => '| row ' + i + ' | n |').join('\n');
+  const deck = pptx.buildPptx(md, { titleSlide: false }), files = unzip(deck.bytes);
+  assert(deck.slides.length > 1);
+  const all = deck.slides.map((_, i) => texts(files['ppt/slides/slide' + (i + 1) + '.xml']));
+  all.forEach(t => assert(t.includes('Name')));
+  assert.strictEqual(all.flat().filter(t => /^row /.test(t)).length, 40);
+});
+test('pptx bolds a callout lead once and warns about what it leaves out', () => {
+  const deck = pptx.buildPptx('## S\n> [!note] **Why.** Because.\n\n![x](a.png)\n\n:::chart bar\nx,y\na,1\n:::\n', { titleSlide: false });
+  const t = texts(unzip(deck.bytes)['ppt/slides/slide1.xml']);
+  assert(t.includes('Why.') && !t.some(v => v.includes('**')));
+  assert.strictEqual(deck.warnings.length, 2);
+});
+test('pptx words progress marks and keeps test card lines apart', () => {
+  const md = '## A\n**One**\n- [80%] Tool {blue}\n\n## B\n:::testcard 1 T\nPass: yes\nFail: no\n:::';
+  const files = unzip(pptx.buildPptx(md, { titleSlide: false }).bytes);
+  assert(texts(files['ppt/slides/slide1.xml']).join(' ').includes('Tool: 80%'));
+  const card = files['ppt/slides/slide2.xml'];
+  assert(/Pass<\/a:t>(?:(?!Fail).)*<\/a:p>/s.test(card));
+});
+test('pptx theme takes the template colors and drops unsafe values', () => {
+  const files = unzip(pptx.buildPptx('## A\ntext', { template: { colors: { primary: '#123456', accent: '"/><x' }, logo: null, font: 'Georgia, serif' } }).bytes);
+  const theme = files['ppt/theme/theme1.xml'];
+  assert(theme.includes('<a:accent1><a:srgbClr val="123456"/>') && theme.includes('typeface="Georgia"') && !theme.includes('<x'));
+  assert(!Object.keys(files).some(n => n.startsWith('ppt/media/')));
+});
+
 // ---- spreadsheets and charts ----
 const sheet = require('../src/sheet');
 const charts = require('../src/charts');
