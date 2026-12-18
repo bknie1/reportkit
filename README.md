@@ -49,6 +49,7 @@ From the command line:
 
 ```bash
 node src/cli.js report.md report.pdf
+node src/cli.js report.md deck.pptx
 node src/cli.js report.md report.html --template my-brand.rktemplate.json
 node src/cli.js --export-template my-brand.rktemplate.json
 ```
@@ -164,6 +165,21 @@ A block closes on a line with exactly as many colons as opened it, so nest by gi
 
 Mark colors are `blue gold green sage amber red grey`. In a template, blue is the primary color and gold is the accent.
 
+## PowerPoint
+
+Press **PowerPoint** in the Studio, tick the parts you want, and download a `.pptx`. It is written by ReportKit itself (no library and no PowerPoint needed), in the active template's colors, font and logo, as a 16:9 deck of editable text boxes and tables.
+
+Every titled `:::panel` and every `##` section can become slides. Inside one, repeated parts turn into cards, up to six to a slide: lines that start with a bold title, nested panels, `###` subsections or stat cards. Other text and tables flow down the slide and continue on the next one. Charts, diagrams and images are left out, and you are told when they are.
+
+With nothing chosen, panels placed before the first section (a summary page) are exported; otherwise the sections are.
+
+```bash
+node src/cli.js report.md --list-slides
+node src/cli.js report.md deck.pptx
+node src/cli.js report.md deck.pptx --slides sections --no-title-slide
+node src/cli.js report.md deck.pptx --slides "1,3-5" --template my-brand.rktemplate.json
+```
+
 ## Templates
 
 A template is one JSON file, `*.rktemplate.json`. It holds a name, a twelve-color palette, a font stack, a logo and named image assets.
@@ -207,6 +223,7 @@ The build uses electron-builder. Code signing is off, so Windows SmartScreen may
 |---|---|
 | `src/render.js` | The renderer and template rules. Pure, runs in node and the browser |
 | `src/sheet.js`, `src/charts.js` | Spreadsheet reader (.xlsx and CSV, no dependencies) and the SVG chart drawer |
+| `src/pptx.js` | The PowerPoint writer: report to slides, and the zip of XML parts |
 | `src/publish.js` | Publishing to GitHub Pages through the REST API, with the fetch call injectable so it is tested against a fake GitHub |
 | `src/cli.js`, `src/pdf.js` | Command line and PDF through an installed browser |
 | `studio/` | Studio source (the component menu is `components.js` and `menu-ui.js`; editing in the preview is `blocks.js` and `preview-edit.js`); `npm run build` inlines everything into `dist/studio.html` |

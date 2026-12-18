@@ -1,0 +1,12 @@
+  .pptsheet{ width:min(560px,94vw); }
+  .pptsheet fieldset{ border:1px solid var(--line); border-radius:8px; padding:6px 12px 10px; margin-top:10px; }
+  .pptsheet legend{ font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); font-weight:600; padding:0 4px; }
+  .pptsheet .chk{ display:flex; gap:8px; align-items:center; margin-top:6px; font-size:13px; cursor:pointer; }
+  .pptsheet .all{ font-weight:700; }
+  .pptsheet .pptnote{ margin:0; }
+  .pptsheet .pptact{ margin-top:14px; }
+  .pptsheet button{ color:var(--blue); border-color:var(--line); background:#fff; padding:7px 14px; }
+  .pptsheet button.primary{ background:var(--gold); color:#2b2100; border-color:var(--gold); }
+  .pptsheet button:disabled{ opacity:.5; cursor:not-allowed; }
+  .pptsheet header button{ color:#fff; border-color:rgba(255,255,255,.35); background:transparent; padding:5px 11px; }
+  .pptsheet .pptmsg{ margin-top:10px; font-size:13px; line-height:1.5; }

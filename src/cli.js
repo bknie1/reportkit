@@ -3,6 +3,8 @@
  * ReportKit command line.
  *
  *   reportkit <in.md> [out.html|out.pdf] [--template file.rktemplate.json]
+ *   reportkit <in.md> out.pptx [--slides panels|sections|all|"1,3-5"|"Title"] [--no-title-slide]
+ *   reportkit <in.md> --list-slides
  *   reportkit --export-template [out.rktemplate.json]
  *   reportkit chart <data.xlsx|data.csv> [out.svg|out.html|out.pdf] [--type gantt] [--task Col --start Col --end Col]
  *
@@ -73,8 +75,11 @@ if (args[0] === 'chart') {
     } else { fs.writeFileSync(out, html, 'utf8'); console.log('Wrote ' + out); }
   }).catch(e => fail(e.message));
 } else {
+// these two take no value, so a file name written after one is left alone
+const has = name => { const i = args.indexOf(name); if (i >= 0) args.splice(i, 1); return i >= 0; };
+const slides = flag('--slides'), listSlides = has('--list-slides'), noTitle = has('--no-title-slide');
 const [input, output] = args;
-if (!input) fail('Usage: reportkit <in.md> [out.html|out.pdf] [--template file.rktemplate.json]\n       reportkit --export-template [out.json]');
+if (!input) fail('Usage: reportkit <in.md> [out.html|out.pdf|out.pptx] [--template file.rktemplate.json]\n       reportkit <in.md> out.pptx [--slides panels|sections|all|"1,3-5"] [--no-title-slide] | --list-slides\n       reportkit --export-template [out.json]');
 if (!fs.existsSync(input)) fail('Input not found: ' + path.resolve(input));
 
 let template = null;
@@ -85,6 +90,20 @@ if (tplPath) {
 }
 
 const md = fs.readFileSync(input, 'utf8');
+if (listSlides || /\.pptx$/i.test(output || '')) {
+  const pptx = require('./pptx');
+  try {
+    if (listSlides) {
+      pptx.listItems(md).forEach(it => console.log(String(it.id).padStart(3) + '  ' + it.kind.padEnd(8) + it.title));
+    } else {
+      const deck = pptx.buildPptx(md, { template, pick: typeof slides === 'string' ? slides : '', titleSlide: !noTitle });
+      deck.warnings.forEach(w => console.warn('warning: ' + w));
+      const out = path.resolve(output);
+      fs.writeFileSync(out, deck.bytes);
+      console.log('Wrote ' + out + ' (' + deck.slides.length + ' slides)');
+    }
+  } catch (e) { fail(e.message); }
+} else {
 const libPath = path.join(__dirname, '..', 'vendor', 'mermaid.min.js');
 const mermaid = /^(```|:{3,})\s*mermaid/m.test(md) && fs.existsSync(libPath) ? fs.readFileSync(libPath, 'utf8') : '';
 const { html, warnings } = kit.document(md, { template, mermaid });
@@ -99,5 +118,6 @@ if (/\.pdf$/i.test(out)) {
 } else {
   fs.writeFileSync(out, html, 'utf8');
   console.log('Wrote ' + out);
+}
 }
 }

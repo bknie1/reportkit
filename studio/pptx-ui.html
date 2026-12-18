@@ -1,0 +1,12 @@
+<div class="overlay" id="pptOv" hidden>
+  <div class="sheet pptsheet" role="dialog" aria-labelledby="pptTitle" aria-modal="true">
+    <header><strong id="pptTitle">Export to PowerPoint</strong><button id="pptClose">Close</button></header>
+    <div class="body">
+      <p class="pptnote">Tick what should become slides. Text, cards and tables stay editable in PowerPoint; charts, diagrams and images are left out.</p>
+      <div id="pptItems"></div>
+      <label class="chk"><input type="checkbox" id="pptCover" checked> Start with a title slide</label>
+      <div class="pptact"><button id="pptGo" class="primary">Download .pptx</button></div>
+      <div id="pptMsg" class="pptmsg" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+</div>
